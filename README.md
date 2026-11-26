@@ -12,8 +12,6 @@
 
 > 本仓库为公开仓库，无需登录、无需 GitHub 账号即可克隆、下载源码与发行包。
 
-﻿# EchoMusic Downloader
-
 把 EchoMusic 桌面版里能播的歌，按原始音质保存到本地；支持分享链接一键下载与 8 种音效版本。
 
 A GUI + CLI downloader for [EchoMusic](https://github.com/hoowhoami/EchoMusic) shared links. Saves audio at its original bitrate, including vocal/instrumental separation and 6 "magic" arrangement effects.
