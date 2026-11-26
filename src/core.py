@@ -247,8 +247,16 @@ def refresh_auth():
 # ---------------- 下载 ----------------
 
 def download(url, path, file_hash="", progress=None, session=None):
-    """下载并做 md5 对账；返回文件大小"""
+    """下载并做 md5 对账；返回 (字节数, 实际落盘路径)
+
+    目标文件可能被杀软/播放器占用，此时自动改用带序号的备用名，不中断流程。
+    """
     tmp = path + ".part"
+    if os.path.exists(tmp):
+        try:
+            os.remove(tmp)
+        except Exception:
+            tmp = "%s.%d.part" % (path, os.getpid())
     h = hashlib.md5()
     got = 0
     req = urllib.request.Request(url, headers={"User-Agent": UA_DL, "Referer": "https://www.kugou.com/"})
@@ -256,6 +264,10 @@ def download(url, path, file_hash="", progress=None, session=None):
         total = int(r.headers.get("content-length") or 0)
         while True:
             if session is not None and session.get("cancel"):
+                try:
+                    os.remove(tmp)
+                except Exception:
+                    pass
                 raise RuntimeError("已取消")
             chunk = r.read(1 << 18)
             if not chunk:
@@ -266,10 +278,29 @@ def download(url, path, file_hash="", progress=None, session=None):
             if progress:
                 progress(got, total)
     if file_hash and h.hexdigest().upper() != file_hash.upper():
-        os.remove(tmp)
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
         raise RuntimeError("音源校验失败（文件与曲目不符）")
-    os.replace(tmp, path)
-    return got
+
+    final = path
+    try:
+        os.replace(tmp, path)
+    except OSError:
+        stem, ext = os.path.splitext(path)
+        for i in range(2, 20):
+            cand = "%s_%d%s" % (stem, i, ext)
+            try:
+                os.replace(tmp, cand)
+                final = cand
+                break
+            except OSError:
+                continue
+        else:
+            raise RuntimeError("输出文件被占用，无法写入：%s（关掉正在播放它的程序后重试）"
+                               % os.path.basename(path))
+    return got, final
 
 
 # ---------------- ffmpeg 音轨提取 ----------------
@@ -292,22 +323,42 @@ def find_tool(name):
 
 
 def list_tracks(mkv_path):
-    """返回 [(index, title, bit_rate)]"""
-    fp = find_tool("ffprobe")
-    if not fp:
+    """用 ffmpeg -i 解析音轨（不依赖 ffprobe，静态构建也适用）
+
+    返回 [(index, title, bitrate_str)]
+    """
+    ff = find_tool("ffmpeg")
+    if not ff:
         return []
     try:
-        out = subprocess.run([fp, "-v", "error", "-show_streams", "-of", "json", mkv_path],
-                             capture_output=True, timeout=60).stdout.decode("utf-8", "ignore")
-        data = json.loads(out)
+        p = subprocess.run([ff, "-hide_banner", "-i", mkv_path],
+                           capture_output=True, timeout=60)
+        text = (p.stderr or b"").decode("utf-8", "ignore")
     except Exception:
         return []
-    res = []
-    for s in data.get("streams", []):
-        if s.get("codec_type") != "audio":
+    tracks = []
+    cur = None
+    for line in text.splitlines():
+        m = re.search(r"Stream #0:(\d+).*?: Audio:.*?(\d+) kb/s", line)
+        if m:
+            cur = [int(m.group(1)), "", m.group(2)]
+            tracks.append(cur)
             continue
-        res.append((s.get("index"), (s.get("tags") or {}).get("title") or "", s.get("bit_rate") or ""))
-    return res
+        if cur is not None:
+            t = re.search(r"title\s*:\s*(.+)", line)
+            if t and not cur[1]:
+                cur[1] = t.group(1).strip()
+    return [(i, title, br) for i, title, br in tracks]
+
+
+def _ffmpeg_error(rc, stderr_bytes):
+    """把 ffmpeg 的失败翻译成能看懂的原因"""
+    tail = (stderr_bytes or b"").decode("utf-8", "ignore").strip()
+    if rc in (-1073741515, 3221225781):
+        return "ffmpeg 无法启动：缺少依赖 DLL（请改用静态构建的 ffmpeg）"
+    if rc == 0:
+        return "未生成输出文件：%s" % (tail[-300:] or "ffmpeg 无输出")
+    return "音轨提取失败（退出码 %s）：%s" % (rc, tail[-300:] or "ffmpeg 无任何输出")
 
 
 def extract_track(mkv_path, want, out_path):
@@ -315,6 +366,8 @@ def extract_track(mkv_path, want, out_path):
     ff = find_tool("ffmpeg")
     if not ff:
         raise RuntimeError("缺少 ffmpeg，无法拆出人声/伴奏")
+    if not os.path.exists(mkv_path):
+        raise RuntimeError("临时文件不存在：%s" % os.path.basename(mkv_path))
     tracks = list_tracks(mkv_path)
     idx = None
     for i, title, _br in tracks:
@@ -324,9 +377,14 @@ def extract_track(mkv_path, want, out_path):
     if idx is None:
         # 兜底：0 号=伴奏、1 号=人声（与酷狗文件实测一致）
         idx = 0 if want == "伴奏" else 1
+    if os.path.exists(out_path):
+        try:
+            os.remove(out_path)
+        except Exception:
+            raise RuntimeError("输出文件被占用，无法覆盖：%s" % os.path.basename(out_path))
     cmd = [ff, "-hide_banner", "-y", "-i", mkv_path, "-map", "0:a:%d" % idx,
            "-c", "copy", out_path]
     p = subprocess.run(cmd, capture_output=True, timeout=300)
-    if p.returncode != 0 or not os.path.exists(out_path):
-        raise RuntimeError("音轨提取失败：%s" % (p.stderr.decode("utf-8", "ignore")[-200:]))
+    if p.returncode != 0 or not os.path.exists(out_path) or os.path.getsize(out_path) == 0:
+        raise RuntimeError(_ffmpeg_error(p.returncode, p.stderr))
     return out_path
