@@ -364,9 +364,9 @@ class App:
             if st["kind"] in ("vocal", "instrumental"):
                 tmp_mkv = os.path.join(outdir, ".__tmp_%s.mkv" % h[:8])
                 self.q.put(("stage", "下载人声分离文件"))
-                core.download(st["url"], tmp_mkv, st["file_hash"],
-                              progress=lambda a, b: self.q.put(("prog", a, b)),
-                              session=self.session)
+                _, tmp_mkv = core.download(st["url"], tmp_mkv, st["file_hash"],
+                                           progress=lambda a, b: self.q.put(("prog", a, b)),
+                                           session=self.session)
                 want = "人声" if st["kind"] == "vocal" else "伴奏"
                 self.q.put(("stage", "提取音轨：%s" % want))
                 out = os.path.join(outdir, base + ".mp3")
@@ -378,9 +378,9 @@ class App:
             else:
                 out = os.path.join(outdir, base + "." + st["ext"])
                 self.q.put(("stage", "下载 " + os.path.basename(out)))
-                core.download(st["url"], out, st["file_hash"],
-                              progress=lambda a, b: self.q.put(("prog", a, b)),
-                              session=self.session)
+                _, out = core.download(st["url"], out, st["file_hash"],
+                                       progress=lambda a, b: self.q.put(("prog", a, b)),
+                                       session=self.session)
 
             size = os.path.getsize(out) if os.path.exists(out) else 0
             self.q.put(("done", out, size))
