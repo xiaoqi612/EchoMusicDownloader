@@ -1,3 +1,17 @@
+# EchoMusic Downloader
+
+[![GitHub release](https://img.shields.io/github/v/release/xiaoqi612/EchoMusicDownloader?label=%E4%B8%8B%E8%BD%BD&color=13B58A)](https://github.com/xiaoqi612/EchoMusicDownloader/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/xiaoqi612/EchoMusicDownloader/total)](https://github.com/xiaoqi612/EchoMusicDownloader/releases)
+[![License](https://img.shields.io/github/license/xiaoqi612/EchoMusicDownloader)](LICENSE)
+
+## 直接下载（免安装）
+
+**[⬇ 点这里下载 v1.0.0 便携版](https://github.com/xiaoqi612/EchoMusicDownloader/releases/latest)**
+
+解压后双击 `EchoMusic下载器.exe` 即可运行 —— 不需要安装 Python，不需要单独下载 FFmpeg，运行环境与音轨工具全部内置。
+
+> 本仓库为公开仓库，无需登录、无需 GitHub 账号即可克隆、下载源码与发行包。
+
 ﻿# EchoMusic Downloader
 
 把 EchoMusic 桌面版里能播的歌，按原始音质保存到本地；支持分享链接一键下载与 8 种音效版本。
