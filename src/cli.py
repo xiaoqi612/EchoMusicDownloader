@@ -82,7 +82,7 @@ def fetch_one(item, auth, effect, quality, outdir, log):
 
     if st["kind"] in ("vocal", "instrumental"):
         tmp = os.path.join(outdir, ".__tmp_%s.mkv" % h[:8])
-        core.download(st["url"], tmp, st["file_hash"])
+        _, tmp = core.download(st["url"], tmp, st["file_hash"])
         want = "人声" if st["kind"] == "vocal" else "伴奏"
         out = os.path.join(outdir, base + ".mp3")
         core.extract_track(tmp, want, out)
@@ -92,7 +92,7 @@ def fetch_one(item, auth, effect, quality, outdir, log):
             pass
     else:
         out = os.path.join(outdir, base + "." + st["ext"])
-        core.download(st["url"], out, st["file_hash"])
+        _, out = core.download(st["url"], out, st["file_hash"])
     return out, st
 
 
