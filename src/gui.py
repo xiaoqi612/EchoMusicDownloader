@@ -1,6 +1,6 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """EchoMusic 下载器 —— 图形界面"""
-import os, queue, re, sys, threading, time, traceback
+import json, os, queue, re, sys, threading, time, traceback
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
@@ -464,7 +464,152 @@ def resource_path(name):
     return os.path.join(base, name)
 
 
+# ---------------- 免责声明 ----------------
+
+DISCLAIMER_VERSION = 2
+
+DISCLAIMER_BRIEF = """本项目仅供学习使用，请尊重版权，请勿利用此项目从事商业行为及非法用途！
+
+使用本项目的过程中可能会产生版权数据。对于这些版权数据，本项目不拥有它们的所有权。为了避免侵权，使用者务必在 24 小时内清除使用本项目的过程中所产生的版权数据。
+
+由于使用本项目产生的，包括由于本协议或由于使用或无法使用本项目而引起的任何性质的任何直接、间接、特殊、偶然或结果性损害（包括但不限于因商誉损失、停工、计算机故障或故障引起的损害赔偿，或任何及所有其他商业损害或损失）由使用者负责。
+
+禁止在违反当地法律法规的情况下使用本项目。对于使用者在明知或不知当地法律法规不允许的情况下使用本项目所造成的任何违法违规行为，由使用者承担，本项目不承担由此造成的任何直接、间接、特殊、偶然或结果性责任。
+
+音乐平台不易，请尊重版权，支持正版。
+
+本项目仅用于对技术可行性的探索及研究，不接受任何商业（包括但不限于广告等）合作及捐赠。
+
+如果官方音乐平台觉得本项目不妥，可联系本项目开发者更改或移除。"""
+
+
+def config_path():
+    base = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"),
+                        "EchoMusicDownloader")
+    try:
+        os.makedirs(base, exist_ok=True)
+    except Exception:
+        pass
+    return os.path.join(base, "config.json")
+
+
+def load_config():
+    try:
+        with open(config_path(), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_config(cfg):
+    try:
+        with open(config_path(), "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=1)
+    except Exception:
+        pass
+
+
+class DisclaimerWindow(tk.Tk):
+    """独立窗口的免责声明确认框（不用 Toplevel，避免父窗口隐藏时被一并隐藏）"""
+
+    def __init__(self):
+        super().__init__()
+        self.accepted = False
+        self.remember = tk.BooleanVar(value=True)
+        self.title("免责声明")
+        self.configure(bg=BG)
+        self.resizable(False, False)
+        try:
+            ico = resource_path("app.ico")
+            if os.path.exists(ico):
+                self.iconbitmap(ico)
+        except Exception:
+            pass
+
+        wrap = tk.Frame(self, bg=BG)
+        wrap.pack(fill="both", expand=True, padx=18, pady=14)
+
+        tk.Label(wrap, text="使用前请阅读", bg=BG, fg=TEXT, font=FONT_T).pack(anchor="w")
+        tk.Label(wrap, text="EchoMusic 下载器 · 仅供个人学习与技术研究", bg=BG, fg=SUB,
+                 font=FONT_S).pack(anchor="w", pady=(2, 10))
+
+        box = tk.Frame(wrap, bg=CARD, highlightbackground=BORDER, highlightthickness=1)
+        box.pack(fill="both", expand=True)
+        txt = tk.Text(box, height=13, wrap="word", bg=CARD, fg=TEXT, font=FONT,
+                      relief="flat", padx=12, pady=10, spacing1=2, spacing3=4)
+        sb = tk.Scrollbar(box, command=txt.yview, relief="flat", width=10)
+        txt.config(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        txt.pack(side="left", fill="both", expand=True)
+        txt.insert("1.0", DISCLAIMER_BRIEF)
+        txt.config(state="disabled")
+
+        link = tk.Label(wrap, text="查看完整条款（免责声明.txt）", bg=BG, fg=GREEN,
+                        font=FONT_S, cursor="hand2")
+        link.pack(anchor="w", pady=(8, 0))
+        link.bind("<Button-1>", lambda _e: self._open_full())
+
+        cb = tk.Checkbutton(wrap, text="我已阅读并同意，以后不再提示", variable=self.remember,
+                            bg=BG, fg=TEXT, font=FONT_S, activebackground=BG,
+                            selectcolor=BG, highlightthickness=0, bd=0, cursor="hand2")
+        cb.pack(anchor="w", pady=(10, 8))
+
+        row = tk.Frame(wrap, bg=BG)
+        row.pack(fill="x")
+        quit_lb = tk.Label(row, text="退出", bg=CARD, fg=TEXT, font=FONT_B, padx=22, pady=8,
+                           cursor="hand2", highlightbackground=BORDER, highlightthickness=1)
+        quit_lb.pack(side="right")
+        quit_lb.bind("<Button-1>", lambda _e: self._on_quit())
+        ok_lb = tk.Label(row, text="同意并继续", bg=GREEN, fg="#FFFFFF", font=FONT_B,
+                         padx=22, pady=8, cursor="hand2")
+        ok_lb.pack(side="right", padx=(0, 8))
+        ok_lb.bind("<Button-1>", lambda _e: self._on_ok())
+        ok_lb.bind("<Enter>", lambda _e: ok_lb.config(bg="#0FA57C"))
+        ok_lb.bind("<Leave>", lambda _e: ok_lb.config(bg=GREEN))
+
+        self.protocol("WM_DELETE_WINDOW", self._on_quit)
+        self.update_idletasks()
+        w, h = 580, 560
+        x = max(0, (self.winfo_screenwidth() - w) // 2)
+        y = max(0, (self.winfo_screenheight() - h) // 3)
+        self.geometry("%dx%d+%d+%d" % (w, h, x, y))
+        self.lift()
+        self.focus_force()
+
+    def _open_full(self):
+        for p in (resource_path("免责声明.txt"),
+                  os.path.join(core.APP_DIR, "免责声明.txt"),
+                  os.path.join(core.APP_DIR, "EchoMusic下载", "免责声明.txt")):
+            if os.path.exists(p):
+                try:
+                    os.startfile(p)
+                    return
+                except Exception:
+                    break
+        messagebox.showinfo("提示", "未找到完整条款文件", parent=self)
+
+    def _on_ok(self):
+        self.accepted = True
+        self.destroy()
+
+    def _on_quit(self):
+        self.accepted = False
+        self.destroy()
+
+
 def main():
+    cfg = load_config()
+    if cfg.get("disclaimer_version") != DISCLAIMER_VERSION:
+        dlg = DisclaimerWindow()
+        dlg.mainloop()
+        accepted = dlg.accepted
+        remember = dlg.remember.get()
+        if not accepted:
+            return
+        if remember:
+            cfg["disclaimer_version"] = DISCLAIMER_VERSION
+            save_config(cfg)
+
     root = tk.Tk()
     try:
         ico = resource_path("app.ico")
